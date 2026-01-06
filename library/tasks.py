@@ -2,6 +2,8 @@ from celery import shared_task
 from .models import Loan
 from django.core.mail import send_mail
 from django.conf import settings
+from library.utils import custom_date_util
+
 
 @shared_task
 def send_loan_notification(loan_id):
@@ -18,3 +20,17 @@ def send_loan_notification(loan_id):
         )
     except Loan.DoesNotExist:
         pass
+
+
+@shared_task
+def check_overdue_loans():
+    current_date = custom_date_util()
+    due_loans = Loan.objects.filter(due_date__lt=current_date, is_returned=False)
+    for loan in due_loans:
+        try:
+            print(f"sending loan notification for loan {loan.id}")
+            send_loan_notification(loan.id)
+            print(f"loan notification for loan {loan.id} sent")
+        except Exception as e:
+            print(e)
+    # we can add other loggers too

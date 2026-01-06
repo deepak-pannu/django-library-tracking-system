@@ -5,6 +5,7 @@ from .serializers import AuthorSerializer, BookSerializer, MemberSerializer, Loa
 from rest_framework.decorators import action
 from django.utils import timezone
 from .tasks import send_loan_notification
+from library.utils import *
 
 class AuthorViewSet(viewsets.ModelViewSet):
     queryset = Author.objects.all()
@@ -52,3 +53,19 @@ class MemberViewSet(viewsets.ModelViewSet):
 class LoanViewSet(viewsets.ModelViewSet):
     queryset = Loan.objects.all()
     serializer_class = LoanSerializer
+
+    @action(detail=True, methods=["post"], url_path="/{loan_id}/extend_due_date/", serializer_class=ClientDetailSerializer)
+    def extend_due_date(self, request, name=None):
+        loan = self.get_object()
+        current_date = custom_date_util()
+        additional_days = request.data.get("additional_days")
+
+        def validate_additional_days():
+            return additional_days and isinstance(additional_days, int) and additional_days > 0
+
+        if loan and not loan.is_returned and loan.due_date < current_date and validate_additional_days()():
+            loan.due_date = loan.due_date + timedelta(days=additional_days)
+            loan.save()
+            serializer = self.get_serializer(loan)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response({"error": "Loan or additional days invalid"}, status=status.HTTP_400_BAD_REQUEST)
